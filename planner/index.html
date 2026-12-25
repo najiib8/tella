@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daywright planner</title>
+<meta name="claude:search" content="A personal calendar and task planner that schedules tasks automatically around meetings, working hours and deadlines, and replans when things change. A person adds tasks and events, drags them on a week grid, starts work and ticks it off. White, black and concrete grey with one yellow highlight. Also known as an auto-scheduling calendar, day planner or time-blocking app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Daywright</h1>
+  <nav class="tabs" aria-label="View">
+    <button id="tab-cal" aria-pressed="true">Calendar</button><button id="tab-list" aria-pressed="false">Tasks</button>
+  </nav>
+  <div class="range">
+    <button id="prev" aria-label="Earlier">←</button><button id="today">Today</button><button id="next" aria-label="Later">→</button>
+    <strong id="range"></strong>
+  </div>
+  <div class="actions"><button id="undo" disabled>Undo</button><button id="open-settings">Hours</button><button id="new-event">New event</button></div>
+</header>
+<p id="notice" role="status">Opening your plan…</p>
+<main id="main" data-tab="cal" inert>
+  <section id="side" aria-label="Tasks">
+    <form id="quick">
+      <label for="quick-text">Add a task</label>
+      <div><input id="quick-text" autocomplete="off" maxlength="300" placeholder="Draft report 2h by fri !high"><button class="solid">Add</button></div>
+      <p id="quick-hint"></p>
+    </form>
+    <div id="now"></div>
+    <div class="filter"><input id="search" type="search" aria-label="Search tasks" placeholder="Search tasks"><button id="show-done" aria-pressed="false">Done</button></div>
+    <div id="tasks"></div>
+  </section>
+  <section id="cal" aria-label="Calendar" tabindex="0"><div id="heads"></div><div id="grid"></div></section>
+</main>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+
+<dialog id="task-dialog" aria-labelledby="task-heading"><form id="task-form" method="dialog">
+  <h2 id="task-heading">Task</h2>
+  <label class="wide">Title<input id="t-title" required maxlength="200"></label>
+  <label>Minutes needed<input id="t-minutes" type="number" min="5" max="6000" step="5" required></label>
+  <label>Minutes already done<input id="t-spent" type="number" min="0" max="6000" step="1" required></label>
+  <label>Priority<select id="t-priority"><option value="asap">ASAP</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+  <label>Schedule in<select id="t-hours"><option value="work">Work hours</option><option value="personal">Personal hours</option></select></label>
+  <label>Due by end of<input id="t-due" type="date"></label>
+  <label>Don't start before<input id="t-after" type="date"></label>
+  <label>Project<input id="t-project" maxlength="40" list="projects"></label><datalist id="projects"></datalist>
+  <label>Fix to a time<input id="t-pin" type="datetime-local"></label>
+  <label class="check"><input id="t-split" type="checkbox">Can be split up</label>
+  <label>Shortest piece<select id="t-chunk"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="90">1 h 30 min</option></select></label>
+  <label class="wide">Notes<textarea id="t-notes" rows="3" maxlength="5000"></textarea></label>
+  <p class="error" role="alert"></p>
+  <footer><button type="button" data-act="delete">Delete</button><button type="button" data-act="done">Mark done</button><i></i><button type="button" data-act="close">Cancel</button><button class="solid">Save</button></footer>
+</form></dialog>
+
+<dialog id="event-dialog" aria-labelledby="event-heading"><form id="event-form" method="dialog">
+  <h2 id="event-heading">Event</h2>
+  <label class="wide">Title<input id="e-title" required maxlength="200"></label>
+  <label>Starts<input id="e-start" type="datetime-local" required></label>
+  <label>Ends<input id="e-end" type="datetime-local" required></label>
+  <label>Repeats<select id="e-repeat"><option value="none">Never</option><option value="daily">Every day</option><option value="weekdays">Every weekday</option><option value="weekly">Every week</option></select></label>
+  <label class="wide">Notes<textarea id="e-notes" rows="3" maxlength="5000"></textarea></label>
+  <p class="error" role="alert"></p>
+  <footer><button type="button" data-act="delete">Delete</button><button type="button" data-act="skip">Skip this day</button><i></i><button type="button" data-act="close">Cancel</button><button class="solid">Save</button></footer>
+</form></dialog>
+
+<dialog id="settings-dialog" aria-labelledby="settings-heading"><form id="settings-form" method="dialog">
+  <h2 id="settings-heading">Hours for tasks</h2>
+  <p class="wide">Tasks are only placed inside these hours. Events can go anywhere.</p>
+  <label>Gap around tasks<select id="s-gap"><option value="0">None</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
+  <label>Show hours<select id="s-kind"><option value="work">Work</option><option value="personal">Personal</option></select></label>
+  <div id="s-days" class="wide"></div>
+  <p class="error" role="alert"></p>
+  <footer><i></i><button type="button" data-act="close">Cancel</button><button class="solid">Save</button></footer>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
