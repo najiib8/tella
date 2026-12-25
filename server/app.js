@@ -20,7 +20,7 @@ export function ageOn(dob, now = new Date()) {
   return age > 120 ? null : age;
 }
 
-export function createApp({ db, sendMail, secret, admins = [], secure = false, trustProxy = 0, clock = Date.now }) {
+export function createApp({ db, sendMail, secret, admins = [], secure = false, trustProxy = 0, inviteOnly = false, mailCap = 400, clock = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
@@ -64,6 +64,8 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
   api.use(express.json({ limit: '20kb' }));
   api.use((req, res, next) => { req.body ??= {}; next(); });
 
+  api.get('/config', (req, res) => res.json({ inviteOnly }));
+
   // ---- Sign in with an emailed code ----
   const emailOf = v => {
     const e = text(v, 200).toLowerCase();
@@ -72,8 +74,9 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
   };
   api.post('/auth/request', async (req, res) => {
     const email = emailOf(req.body.email);
-    limit('ip:' + hmac(req.ip), 20, HOUR);
+    limit('ip:' + hmac(req.ip), 60, HOUR);
     limit('mail:' + hmac(email), 5, HOUR);
+    limit('mail-total', mailCap, DAY, 'We can’t send any more codes today. Please try again tomorrow.');
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     db.run('INSERT OR REPLACE INTO codes(email,hash,expires) VALUES(?,?,?)', email, hmac(email + ':' + code), clock() + 10 * MIN);
     try { await sendMail(email, code); } catch (e) {
@@ -84,7 +87,7 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
   });
   api.post('/auth/verify', (req, res) => {
     const email = emailOf(req.body.email), now = clock();
-    limit('verify:' + hmac(req.ip), 60, HOUR);
+    limit('verify:' + hmac(req.ip), 200, HOUR);
     const row = db.get('SELECT * FROM codes WHERE email=?', email);
     need(row && row.expires > now && row.tries < 5, 400, 'That code has expired. Ask for a new one.');
     db.run('UPDATE codes SET tries=tries+1 WHERE email=?', email);
@@ -106,8 +109,8 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
     res.clearCookie(COOKIE, cookie).json({ ok: true });
   });
 
-  const me = u => ({ id: u.id, email: u.email, status: u.status, name: u.name, age: ageOn(u.dob, new Date(clock())), area: u.area, bio: u.bio, interests: JSON.parse(u.interests), admin: isAdmin(u) });
-  const person = u => ({ id: u.id, name: u.name, age: ageOn(u.dob, new Date(clock())), area: u.area, bio: u.bio, interests: JSON.parse(u.interests) });
+  const me = u => ({ id: u.id, email: u.email, status: u.status, name: u.name, age: ageOn(u.dob, new Date(clock())), area: u.area, bio: u.bio, interests: JSON.parse(u.interests), admin: isAdmin(u), vouched: u.vouched });
+  const person = u => ({ id: u.id, name: u.name, age: ageOn(u.dob, new Date(clock())), area: u.area, bio: u.bio, interests: JSON.parse(u.interests), vouched: u.vouched });
   const fresh = req => me(db.get('SELECT * FROM users WHERE id=?', req.user.id));
 
   api.get('/me', (req, res) => res.json({ me: me(req.user), options: { interests: INTERESTS, reasons: REASONS } }));
@@ -125,7 +128,13 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
     need(req.body.woman === true, 400, 'Tella is for women only.');
     need(age !== null, 400, 'Enter your date of birth.');
     need(age >= 18, 403, 'You need to be 18 or over to join.');
-    db.run('UPDATE users SET name=?, area=?, dob=?, confirmed_at=?, status=? WHERE id=?', name, area, req.body.dob, clock(), isAdmin(req.user) ? 'active' : 'selfie', req.user.id);
+    const byInvite = inviteOnly && !isAdmin(req.user);
+    if (byInvite) limit('invite:' + req.user.id, 10, HOUR);
+    db.tx(() => {
+      // In an invite-only trial, a code from someone who knows her takes the place of the selfie
+      if (byInvite) need(db.run('UPDATE invites SET used_at=?1 WHERE code=?2 AND used_at IS NULL AND expires>?1', clock(), text(req.body.invite, 40).toUpperCase().replace(/[^A-Z0-9]/g, '')).changes, 403, 'That invite code doesn’t work. Ask for a new one.');
+      db.run('UPDATE users SET name=?, area=?, dob=?, confirmed_at=?, status=?, vouched=? WHERE id=?', name, area, req.body.dob, clock(), byInvite || isAdmin(req.user) ? 'active' : 'selfie', byInvite ? 'invite' : 'selfie', req.user.id);
+    });
     res.json(fresh(req));
   });
   api.post('/me/selfie', express.raw({ type: 'image/jpeg', limit: '1500kb' }), (req, res) => {
@@ -265,10 +274,20 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
   // ---- Review team ----
   api.use('/admin', (req, res, next) => { need(isAdmin(req.user), 404, 'Not found.'); next(); });
   api.get('/admin/queue', (req, res) => res.json({
+    invites: inviteOnly ? db.all('SELECT code, note, expires FROM invites WHERE used_at IS NULL AND expires>? ORDER BY created_at DESC', clock()) : null,
     people: db.all("SELECT * FROM users WHERE status='pending' ORDER BY id LIMIT 50").map(person),
     reports: db.all('SELECT r.*, u.name reporter_name FROM reports r LEFT JOIN users u ON u.id=r.reporter WHERE open=1 ORDER BY r.id LIMIT 50')
       .map(r => ({ id: r.id, target: r.target, name: r.target_name, by: r.reporter_name ?? 'a former member', reason: r.reason, detail: r.detail, evidence: JSON.parse(r.evidence).map(m => m.body), at: r.at })),
   }));
+  api.post('/admin/invites', (req, res) => {
+    const note = text(req.body.note, 40), abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    need(inviteOnly, 409, 'Invites are turned off.');
+    need(note, 400, 'Say who this invite is for.');
+    const code = Array.from({ length: 10 }, () => abc[randomInt(abc.length)]).join('');
+    db.run('INSERT INTO invites(code,note,created_at,expires) VALUES(?,?,?,?)', code, note, clock(), clock() + 14 * DAY);
+    res.json({ code });
+  });
+  api.post('/admin/invites/:code/cancel', (req, res) => { db.run('DELETE FROM invites WHERE code=? AND used_at IS NULL', req.params.code); res.json({ ok: true }); });
   api.get('/admin/selfie/:id', (req, res) => {
     const s = db.get('SELECT image FROM selfies WHERE user=?', Number(req.params.id) || 0);
     need(s, 404, 'No selfie.');

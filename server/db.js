@@ -7,7 +7,10 @@ CREATE TABLE IF NOT EXISTS users(
   -- new: must confirm the rules; selfie: must send a selfie; pending: waiting for review; active; banned
   status TEXT NOT NULL DEFAULT 'new',
   name TEXT NOT NULL DEFAULT '', dob TEXT, area TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '',
-  interests TEXT NOT NULL DEFAULT '[]', confirmed_at INTEGER, created_at INTEGER NOT NULL);
+  interests TEXT NOT NULL DEFAULT '[]', confirmed_at INTEGER, created_at INTEGER NOT NULL,
+  vouched TEXT NOT NULL DEFAULT 'selfie'); -- how she was checked: selfie or invite
+-- used_at is kept even if the person deletes her account, so a code never works twice
+CREATE TABLE IF NOT EXISTS invites(code TEXT PRIMARY KEY, note TEXT NOT NULL, created_at INTEGER NOT NULL, expires INTEGER NOT NULL, used_at INTEGER);
 CREATE TABLE IF NOT EXISTS codes(email TEXT PRIMARY KEY, hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS hits(key TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS hits_key ON hits(key, at);
@@ -35,6 +38,7 @@ export function openDb(path) {
   // secure_delete overwrites deleted rows, so reviewed selfies do not linger in the file
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'vouched')) db.exec("ALTER TABLE users ADD COLUMN vouched TEXT NOT NULL DEFAULT 'selfie'");
   const cache = new Map();
   const stmt = sql => cache.get(sql) ?? cache.set(sql, db.prepare(sql)).get(sql);
   return {

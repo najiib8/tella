@@ -4,9 +4,9 @@ import { openDb } from '../server/db.js';
 import { createApp, ageOn } from '../server/app.js';
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000)]);
-async function setup(t) {
+async function setup(t, more = {}) {
   const mail = {}, time = { now: Date.UTC(2026, 11, 25, 12) }, db = openDb(':memory:');
-  const app = createApp({ db, secret: 'test', admins: ['admin@x.test'], clock: () => time.now, sendMail: async (to, code) => { mail[to] = code; } });
+  const app = createApp({ db, secret: 'test', admins: ['admin@x.test'], clock: () => time.now, sendMail: async (to, code) => { mail[to] = code; }, ...more });
   const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   t.after(() => { server.close(); server.closeAllConnections(); db.close(); });
   const base = `http://127.0.0.1:${server.address().port}/api`;
@@ -152,4 +152,32 @@ test('deleting an account removes its data', async t => {
   assert.equal(db.get("SELECT count(*) n FROM users WHERE email='ann@x.test'").n, 0);
   assert.equal(db.get('SELECT count(*) n FROM messages').n, 0);
   assert.equal((await b('GET', '/chats')).body.chats.length, 0);
+});
+
+test('invite-only: a code lets one person in, once, without a selfie', async t => {
+  const { signIn, details, admin, time, db } = await setup(t, { inviteOnly: true });
+  const make = async note => (await admin('POST', '/admin/invites', { note })).body.code;
+  const code = await make('Bea'), b = await signIn('b@x.test'), c = await signIn('c@x.test');
+  assert.equal((await b('POST', '/me/confirm', details)).status, 403);
+  assert.equal((await b('POST', '/me/confirm', { ...details, invite: 'WRONG' })).status, 403);
+  assert.equal((await b('GET', '/discover')).status, 403);
+  assert.equal((await b('POST', '/admin/invites', { note: 'me' })).status, 403);
+  const typed = ` ${code.slice(0, 5).toLowerCase()}-${code.slice(5)} `;
+  const joined = (await b('POST', '/me/confirm', { ...details, invite: typed })).body;
+  assert.deepEqual([joined.status, joined.vouched], ['active', 'invite']);
+  assert.equal((await b('POST', '/admin/invites', { note: 'me' })).status, 404);
+  assert.equal((await c('POST', '/me/confirm', { ...details, invite: code })).status, 403, 'used once');
+  await b('DELETE', '/me');
+  assert.equal((await c('POST', '/me/confirm', { ...details, invite: code })).status, 403, 'still used after she leaves');
+  const cancelled = await make('x'); await admin('POST', `/admin/invites/${cancelled}/cancel`);
+  assert.equal((await c('POST', '/me/confirm', { ...details, invite: cancelled })).status, 403);
+  const late = await make('Cat'); time.now += 15 * 864e5;
+  assert.equal(db.get('SELECT count(*) n FROM invites WHERE used_at IS NULL AND expires>?', time.now).n, 0);
+  assert.equal((await c('POST', '/me/confirm', { ...details, invite: late })).status, 403, 'expired');
+});
+
+test('daily email cap', async t => {
+  const { client } = await setup(t, { mailCap: 2 }), c = client(); // the admin used one
+  assert.equal((await c('POST', '/auth/request', { email: 'a@x.test' })).status, 200);
+  assert.equal((await c('POST', '/auth/request', { email: 'b@x.test' })).status, 429);
 });
