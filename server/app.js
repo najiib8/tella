@@ -1,5 +1,6 @@
 import express from 'express';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const INTERESTS = ['Climbing', 'Board games', 'Photography', 'Baking', 'Running', 'Live music', 'Gardening', 'Sci-fi', 'Football', 'Crochet', 'Hiking', 'Languages'];
@@ -20,7 +21,7 @@ export function ageOn(dob, now = new Date()) {
   return age > 120 ? null : age;
 }
 
-export function createApp({ db, sendMail, secret, admins = [], secure = false, trustProxy = 0, inviteOnly = false, mailCap = 400, clock = Date.now }) {
+export function createApp({ db, sendMail, secret, admins = [], secure = false, trustProxy = 0, inviteOnly = false, publicUrl = '', mailCap = 400, clock = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
@@ -46,7 +47,11 @@ export function createApp({ db, sendMail, secret, admins = [], secure = false, t
     next();
   });
   app.get('/healthz', (req, res) => res.send('ok'));
-  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  // WhatsApp and others need full web addresses to show the preview card
+  const base = /^https?:\/\/[\w.:-]+\/?$/.test(publicUrl) ? publicUrl.replace(/\/$/, '') : '';
+  const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').replaceAll('%BASE%', base);
+  app.get(['/', '/index.html'], (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(page));
+  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { index: false }));
 
   const api = express.Router();
   app.use('/api', api);

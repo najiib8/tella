@@ -46,3 +46,4 @@ header b{flex:1}
 @media(min-width:561px){#app{border-inline:2px solid var(--line)}}
 a{color:var(--deep)}
 .page{height:100dvh;overflow:auto;max-width:640px;margin:0 auto;padding:24px 20px 60px;display:grid;gap:14px;align-content:start}.page h1{font-size:34px}.page h2{font-size:21px;margin-top:10px}.page ul{margin:0;padding-left:22px}
+.link{display:grid;place-items:center;color:var(--ink);text-decoration:none}

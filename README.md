@@ -26,7 +26,7 @@ Nobody can see members, groups or chats before step 4.
 
 ## Invite-only trial
 
-With `INVITE_ONLY=1`, new members need an invite code instead of a selfie. Create codes in **Review**; each works once and lasts 14 days. These members show as "Invited member". Remove the setting to go back to selfies.
+With `INVITE_ONLY=1`, new members need an invite code instead of a selfie. Create them in **Review**, where you can send each one on WhatsApp as a personal link. Each works once and lasts 14 days. These members show as "Invited member". Remove the setting to go back to selfies.
 
 ## Put it online with Render
 

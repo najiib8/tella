@@ -27,7 +27,7 @@ const port = Number(env.PORT) || 3000;
 const server = createApp({
   db, sendMail, secret: env.SECRET || 'development-only', secure: production,
   admins: (env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
-  inviteOnly: env.INVITE_ONLY === '1', mailCap: Number(env.MAIL_DAILY_CAP) || 400,
+  inviteOnly: env.INVITE_ONLY === '1', publicUrl: env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '', mailCap: Number(env.MAIL_DAILY_CAP) || 400,
   trustProxy: Number(env.TRUST_PROXY ?? (production ? 1 : 0)),
 }).listen(port, () => console.log(`Tella is running on port ${port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server.close(() => { db.close(); process.exit(0); }); server.closeIdleConnections(); });

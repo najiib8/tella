@@ -181,3 +181,14 @@ test('daily email cap', async t => {
   assert.equal((await c('POST', '/auth/request', { email: 'a@x.test' })).status, 200);
   assert.equal((await c('POST', '/auth/request', { email: 'b@x.test' })).status, 429);
 });
+
+test('link previews use the full web address', async t => {
+  for (const [publicUrl, want] of [['https://tella.example.com/', 'https://tella.example.com/share.png'], ['"><script>', '/share.png']]) {
+    const db = openDb(':memory:'), app = createApp({ db, secret: 'test', sendMail: async () => {}, publicUrl });
+    const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+    t.after(() => { server.close(); server.closeAllConnections(); db.close(); });
+    const root = `http://127.0.0.1:${server.address().port}`, html = await (await fetch(root + '/')).text();
+    assert.ok(html.includes(`og:image" content="${want}"`) && !html.includes('%BASE%'));
+    assert.equal((await fetch(root + '/share.png')).headers.get('content-type'), 'image/png');
+  }
+});
