@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video downloader</title>
+  <meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131814" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Save a video</h1>
+    <form id="find">
+      <label for="url">Link to the video</label>
+      <div class="row">
+        <input id="url" type="url" inputmode="url" placeholder="https://" required autocomplete="off" autofocus>
+        <button id="find-button">Find video</button>
+      </div>
+    </form>
+    <p id="message" role="alert" hidden></p>
+
+    <section id="video" hidden>
+      <img id="thumb" alt="" referrerpolicy="no-referrer" hidden>
+      <h2 id="title"></h2>
+      <p id="meta"></p>
+      <form id="get">
+        <fieldset>
+          <legend>Save as</legend>
+          <div id="qualities"></div>
+        </fieldset>
+        <button id="get-button">Download</button>
+      </form>
+      <div id="job" hidden>
+        <div class="line"><span id="stage" role="status"></span><span id="percent"></span></div>
+        <progress id="bar" max="100" value="0" aria-label="Download progress"></progress>
+        <a id="save" class="button" hidden>Save file</a>
+        <button id="cancel" type="button" class="plain">Cancel</button>
+      </div>
+    </section>
+    <footer>Only download videos you own or have permission to save.</footer>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
