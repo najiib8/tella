@@ -158,4 +158,6 @@ test('reads formats and explains errors', () => {
   assert.throws(() => summarize({ _type: 'playlist', entries: [{}, {}] }), /playlist/);
   assert.ok(formatArgs('720').includes('res:720,vcodec:h264,acodec:aac'));
   assert.match(explain('ERROR: [x] 1: This video is DRM protected'), /copy-protected/);
+  assert.match(explain('ERROR: [youtube] 1: Sign in to confirm you’re not a bot.'), /thinks this server is a bot/);
+  assert.match(explain('ERROR: [x] 1: HTTP Error 429: Too Many Requests'), /too many requests/);
 });

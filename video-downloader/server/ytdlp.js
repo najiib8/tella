@@ -73,7 +73,11 @@ export function stop(child) {
 export function explain(stderr) {
   const line = stderr.split('\n').filter((l) => l.startsWith('ERROR:')).pop() ?? '';
   if (/DRM/i.test(line)) return 'This video is copy-protected (DRM), so it can’t be downloaded.';
-  if (/not a bot|sign in|log ?in|private video|members|cookies/i.test(line)) {
+  if (/not a bot/i.test(line)) {
+    return 'The site thinks this server is a bot and blocked it. This is common on hosted servers; running the app at home usually works better.';
+  }
+  if (/HTTP Error 429/.test(line)) return 'The site is getting too many requests from this server. Wait a while, then try again.';
+  if (/sign in|log ?in|private video|members|cookies/i.test(line)) {
     return 'The site wants a signed-in user for this video, so it can’t be downloaded here.';
   }
   if (/Unsupported URL|No video/i.test(line)) return 'No video was found at that link.';
